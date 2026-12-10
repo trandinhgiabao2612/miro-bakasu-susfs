@@ -6,6 +6,9 @@
 name: Build BakaSU + SUSFS (miro)
 
 on:
+  push:
+    paths:
+      - ".github/workflows/build.yml"
   release:
     types: [published]
   workflow_dispatch:
@@ -25,7 +28,7 @@ env:
 
 jobs:
   build:
-    if: github.event_name == 'workflow_dispatch' || startsWith(github.event.release.tag_name, 'stock-')
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'push' || startsWith(github.event.release.tag_name, 'stock-')
     runs-on: ubuntu-24.04
     env:
       GH_TOKEN: ${{ github.token }}
@@ -42,7 +45,11 @@ jobs:
 
       - name: Grab the stock boot.img and magiskboot
         run: |
-          TAG="${{ github.event.release.tag_name || inputs.stock_tag }}"
+          TAG="${{ github.event.release.tag_name || inputs.stock_tag || vars.STOCK_TAG }}"
+          if [ -z "$TAG" ]; then
+            echo "::error::No stock release tag was provided. For automatic push builds, set the repository Actions variable STOCK_TAG (for example: stock-OS4.0.3.0.XOMCNXM)."
+            exit 1
+          fi
           echo "STOCK_TAG=$TAG" >> $GITHUB_ENV
           mkdir work && cd work
           gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p "*.img"
