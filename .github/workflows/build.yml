@@ -68,9 +68,18 @@ jobs:
 
       - name: Clone the common kernel at the exact stock commit
         run: |
-          git clone --filter=tree:0 --no-checkout https://android.googlesource.com/kernel/common kernel
+          git clone --filter=tree:0 --no-checkout --branch "$KERNEL_BRANCH" https://android.googlesource.com/kernel/common kernel
           cd kernel
-          git checkout "$STOCK_SHA"
+          if ! git cat-file -e "$STOCK_SHA^{commit}" 2>/dev/null; then
+            echo "Commit $STOCK_SHA is not present in branch $KERNEL_BRANCH."
+            echo "Fetching the configured branch once more..."
+            git fetch --filter=tree:0 origin "$KERNEL_BRANCH"
+          fi
+          if ! git cat-file -e "$STOCK_SHA^{commit}" 2>/dev/null; then
+            echo "::error::Stock commit $STOCK_SHA was not found in android.googlesource.com/kernel/common branch $KERNEL_BRANCH. The stock kernel may come from a different source repository or branch."
+            exit 1
+          fi
+          git checkout --detach "$STOCK_SHA"
           echo "KERNEL_FULL_SHA=$(git rev-parse HEAD)" >> $GITHUB_ENV
           head -5 Makefile
 
@@ -85,81 +94,3 @@ jobs:
 
       - name: Integrate BakaSU
         working-directory: kernel
-        run: |
-          curl -LSs "https://raw.githubusercontent.com/Baka-SU/BakaSU/main/kernel/setup.sh" | bash -s "$BAKASU_REF"
-          KSU_DIR=$(readlink -f drivers/kernelsu)
-          echo "BAKASU_SHA=$(git -C "$KSU_DIR" rev-parse HEAD 2>/dev/null || echo unknown)" >> $GITHUB_ENV
-
-      - name: Patch SUSFS (kernel side only, do NOT patch the KSU side)
-        working-directory: kernel
-        run: |
-          git clone --depth=1 -b "$SUSFS_BRANCH" https://gitlab.com/simonpunk/susfs4ksu.git ../susfs
-          echo "SUSFS_SHA=$(git -C ../susfs rev-parse HEAD)" >> $GITHUB_ENV
-          cp ../susfs/kernel_patches/fs/* fs/
-          cp ../susfs/kernel_patches/include/linux/* include/linux/
-          patch -p1 --forward < ../susfs/kernel_patches/50_add_susfs_in_gki-${KERNEL_BRANCH}.patch
-
-      - name: Configure + spoof the version string to match stock
-        working-directory: kernel
-        run: |
-          cat >> arch/arm64/configs/gki_defconfig <<'EOF2'
-          CONFIG_KSU=y
-          CONFIG_KSU_SUSFS=y
-          CONFIG_LOCALVERSION=""
-          # CONFIG_LOCALVERSION_AUTO is not set
-          # Hook mode: check the option name in BakaSU kernel/Kconfig, then add it here
-          EOF2
-          printf '#!/bin/sh\necho "%s"\n' "$STOCK_VER" > scripts/setlocalversion
-          chmod +x scripts/setlocalversion
-
-      - name: Build Image
-        working-directory: kernel
-        env:
-          KBUILD_BUILD_USER: kleaf
-          KBUILD_BUILD_HOST: build-host
-        run: |
-          export KBUILD_BUILD_TIMESTAMP="$STOCK_TS"
-          make O=out ARCH=arm64 LLVM=1 LLVM_IAS=1 gki_defconfig
-          make O=out ARCH=arm64 LLVM=1 LLVM_IAS=1 -j$(nproc) Image
-
-      - name: Compare version string with stock
-        working-directory: kernel
-        run: |
-          BUILT=$(strings out/arch/arm64/boot/Image | grep -m1 'Linux version')
-          echo "Stock: $STOCK_BANNER_HEAD"
-          echo "Built: $BUILT"
-          case "$BUILT" in
-            "$STOCK_BANNER_HEAD "*) echo "Version string matches ✅" ;;
-            *) echo "::warning::Version string does NOT match stock — check the log; setlocalversion may need to be adjusted" ;;
-          esac
-
-      - name: Repack into the original boot.img
-        working-directory: work
-        run: |
-          cp ../kernel/out/arch/arm64/boot/Image kernel
-          ./magiskboot repack stock-boot.img bakasu-susfs-boot.img
-          ls -lh *.img
-
-      - name: Get the BakaSU manager
-        run: |
-          mkdir apk
-          gh release download -R Baka-SU/BakaSU -p '*.apk' -D apk || echo "Could not download the APK; skipping"
-
-      - name: Release
-        run: |
-          OUT="bakasu-${STOCK_TAG#stock-}-$(date +%Y%m%d-%H%M)"
-          cat > notes.md <<EOF2
-          Built from stock: \`${STOCK_TAG}\`
-
-          | | |
-          |---|---|
-          | Kernel version | \`${STOCK_VER}\` |
-          | Android common kernel | [\`${KERNEL_FULL_SHA}\`](https://android.googlesource.com/kernel/common/+/${KERNEL_FULL_SHA}) |
-          | BakaSU | \`${BAKASU_SHA}\` (ref \`${BAKASU_REF}\`) |
-          | SUSFS | \`${SUSFS_SHA}\` (branch \`${SUSFS_BRANCH}\`) |
-
-          Only flash on miro running **exactly** the HyperOS version above.
-          EOF2
-          gh release create "$OUT" -R "$GITHUB_REPOSITORY" \
-            work/bakasu-susfs-boot.img apk/*.apk \
-            -t "$OUT" -F notes.md
