@@ -38,7 +38,7 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y bc bison flex libssl-dev libelf-dev cpio lz4 zip unzip python3 git curl
+          sudo apt-get install -y bc bison flex libssl-dev libelf-dev cpio lz4 zip unzip python3 git curl ccache
 
       - name: Get stock boot.img and magiskboot
         run: |
@@ -83,6 +83,15 @@ jobs:
           git checkout -q "$FULL"
           echo "KERNEL_FULL_SHA=$FULL" >> $GITHUB_ENV
           head -5 Makefile
+          
+      - name: Restore ccache
+        uses: actions/cache@v4
+        with:
+          path: .ccache
+          key: ccache-${{ env.KERNEL_FULL_SHA }}-${{ github.run_id }}
+          restore-keys: |
+            ccache-${{ env.KERNEL_FULL_SHA }}-
+            ccache-
 
       - name: Download matching AOSP Clang
         run: |
@@ -136,8 +145,13 @@ jobs:
           KBUILD_BUILD_HOST: build-host
         run: |
           export KBUILD_BUILD_TIMESTAMP="$STOCK_TS"
+          export CCACHE_DIR="$GITHUB_WORKSPACE/.ccache"
+          export CCACHE_BASEDIR="$GITHUB_WORKSPACE"
+          export CCACHE_COMPILERCHECK=content
+          export CCACHE_MAXSIZE=4G
           make O=out ARCH=arm64 LLVM=1 LLVM_IAS=1 gki_defconfig
-          make O=out ARCH=arm64 LLVM=1 LLVM_IAS=1 -j$(nproc) Image
+          make O=out ARCH=arm64 LLVM=1 LLVM_IAS=1 CC="ccache clang" -j$(nproc) Image
+          ccache -s
 
       - name: Compare version string with stock
         working-directory: kernel
