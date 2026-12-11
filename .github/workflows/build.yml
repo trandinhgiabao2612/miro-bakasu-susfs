@@ -172,24 +172,6 @@ jobs:
           ./magiskboot repack stock-boot.img bakasu-susfs-boot.img
           ls -lh *.img
 
-      - name: Get BakaSU manager
-        run: |
-          mkdir apk
-          REPO=Baka-SU/BakaSU
-          TAG=$(gh release list -R $REPO --exclude-pre-releases --limit 1 --json tagName -q '.[0].tagName' || true)
-          if [ -n "$TAG" ]; then
-            echo "Using stable release: $TAG"
-          else
-            TAG=$(gh release list -R $REPO --limit 1 --json tagName -q '.[0].tagName' || true)
-            [ -n "$TAG" ] && echo "No stable release, using pre-release: $TAG"
-          fi
-          if [ -z "$TAG" ]; then
-            echo "::warning::BakaSU has no releases at all, skipping APK"
-          elif ! gh release download "$TAG" -R $REPO -p '*.apk' -D apk; then
-            echo "::warning::Release $TAG has no APK, skipping"
-          fi
-          echo "BAKASU_APK_TAG=${TAG:-none}" >> $GITHUB_ENV
-
       - name: Publish release
         run: |
           OUT="bakasu-${STOCK_TAG#stock-}-$(date +%Y%m%d-%H%M)"
@@ -203,11 +185,11 @@ jobs:
           | Source | ${SOURCE_NOTE} |
           | BakaSU | \`${BAKASU_SHA}\` (ref \`${BAKASU_REF}\`) |
           | SUSFS | \`${SUSFS_SHA}\` (branch \`${SUSFS_BRANCH}\`) |
-          | Manager APK | \`${BAKASU_APK_TAG}\` |
+
+          Get the BakaSU manager from the official BakaSU project, matching the BakaSU revision above.
 
           Only flash on miro running **exactly** the HyperOS version above.
           EOF2
-          shopt -s nullglob
-          FILES=(work/bakasu-susfs-boot.img apk/*.apk)
-          gh release create "$OUT" -R "$GITHUB_REPOSITORY" "${FILES[@]}" \
+          gh release create "$OUT" -R "$GITHUB_REPOSITORY" \
+            work/bakasu-susfs-boot.img \
             -t "$OUT" -F notes.md
