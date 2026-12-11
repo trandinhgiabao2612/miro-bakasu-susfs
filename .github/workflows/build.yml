@@ -175,7 +175,20 @@ jobs:
       - name: Get BakaSU manager
         run: |
           mkdir apk
-          gh release download -R Baka-SU/BakaSU -p '*.apk' -D apk || echo "Could not download APK, skipping"
+          REPO=Baka-SU/BakaSU
+          TAG=$(gh release list -R $REPO --exclude-pre-releases --limit 1 --json tagName -q '.[0].tagName' || true)
+          if [ -n "$TAG" ]; then
+            echo "Using stable release: $TAG"
+          else
+            TAG=$(gh release list -R $REPO --limit 1 --json tagName -q '.[0].tagName' || true)
+            [ -n "$TAG" ] && echo "No stable release, using pre-release: $TAG"
+          fi
+          if [ -z "$TAG" ]; then
+            echo "::warning::BakaSU has no releases at all, skipping APK"
+          elif ! gh release download "$TAG" -R $REPO -p '*.apk' -D apk; then
+            echo "::warning::Release $TAG has no APK, skipping"
+          fi
+          echo "BAKASU_APK_TAG=${TAG:-none}" >> $GITHUB_ENVD
 
       - name: Publish release
         run: |
@@ -187,11 +200,14 @@ jobs:
           |---|---|
           | Kernel version | \`${STOCK_VER}\` |
           | Android common kernel | [\`${KERNEL_FULL_SHA}\`](https://android.googlesource.com/kernel/common/+/${KERNEL_FULL_SHA}) |
+          | Source | ${SOURCE_NOTE} |
           | BakaSU | \`${BAKASU_SHA}\` (ref \`${BAKASU_REF}\`) |
           | SUSFS | \`${SUSFS_SHA}\` (branch \`${SUSFS_BRANCH}\`) |
+          | Manager APK | \`${BAKASU_APK_TAG}\` |
 
           Only flash on miro running **exactly** the HyperOS version above.
           EOF2
-          gh release create "$OUT" -R "$GITHUB_REPOSITORY" \
-            work/bakasu-susfs-boot.img apk/*.apk \
+          shopt -s nullglob
+          FILES=(work/bakasu-susfs-boot.img apk/*.apk)
+          gh release create "$OUT" -R "$GITHUB_REPOSITORY" "${FILES[@]}" \
             -t "$OUT" -F notes.md
