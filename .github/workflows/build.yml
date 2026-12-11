@@ -172,6 +172,46 @@ jobs:
           ./magiskboot repack stock-boot.img bakasu-susfs-boot.img
           ls -lh *.img
 
+      - name: Package AnyKernel3 zip
+        run: |
+          git clone --depth=1 https://github.com/osm0sis/AnyKernel3 ak3
+          cd ak3
+          rm -rf .git .github README.md modules patch ramdisk
+          cp ../kernel/out/arch/arm64/boot/Image .
+          cat > anykernel.sh <<'EOF3'
+          ### AnyKernel3 Ramdisk Mod Script
+          ## osm0sis @ xda-developers
+
+          ### AnyKernel setup
+          properties() { '
+          kernel.string=BakaSU + SUSFS GKI kernel for miro (Redmi K80 Pro / POCO F7 Ultra)
+          do.devicecheck=1
+          do.modules=0
+          do.systemless=1
+          do.cleanup=1
+          do.cleanuponabort=0
+          device.name1=miro
+          supported.versions=
+          supported.patchlevels=
+          supported.vendorpatchlevels=
+          '; } # end properties
+
+          ### AnyKernel install
+          BLOCK=boot;
+          IS_SLOT_DEVICE=auto;
+          RAMDISK_COMPRESSION=auto;
+          PATCH_VBMETA_FLAG=auto;
+
+          # import functions/variables and setup patching (DO NOT REMOVE)
+          . tools/ak3-core.sh;
+
+          # GKI boot has no ramdisk: only swap the kernel
+          split_boot;
+          flash_boot;
+          EOF3
+          zip -r9 ../work/bakasu-susfs-AnyKernel3.zip * -x '*.md'
+          ls -lh ../work/*.zip
+
       - name: Publish release
         run: |
           OUT="bakasu-${STOCK_TAG#stock-}-$(date +%Y%m%d-%H%M)"
@@ -188,8 +228,11 @@ jobs:
 
           Get the BakaSU manager from the official BakaSU project, matching the BakaSU revision above.
 
+          - \`bakasu-susfs-boot.img\`: flash with fastboot. Must match the exact HyperOS version above.
+          - \`bakasu-susfs-AnyKernel3.zip\`: flash with recovery or a kernel flasher app. Works on any miro ROM with the same GKI KMI (android15-8).
+
           Only flash on miro running **exactly** the HyperOS version above.
           EOF2
           gh release create "$OUT" -R "$GITHUB_REPOSITORY" \
-            work/bakasu-susfs-boot.img \
+            work/bakasu-susfs-boot.img work/bakasu-susfs-AnyKernel3.zip \
             -t "$OUT" -F notes.md
