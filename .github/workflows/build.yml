@@ -2,7 +2,6 @@
 # Upload the stock boot.img to a release whose tag starts with "stock-" (e.g. stock-OS4.0.3.0.XOMCNXM).
 # The workflow builds the exact stock kernel commit + BakaSU + SUSFS, packs it into the stock boot.img,
 # and publishes a new release.
-
 name: Build BakaSU + SUSFS (miro)
 
 on:
@@ -18,6 +17,7 @@ permissions:
   contents: write
 
 env:
+  FALLBACK_REF: android15-6.6                  # used when the stock commit is not public yet
   KERNEL_BRANCH: android15-6.6                 # GKI branch of miro (used to pick the SUSFS patch)
   SUSFS_BRANCH: gki-android15-6.6
   BAKASU_REF: main
@@ -69,16 +69,17 @@ jobs:
 
       - name: Fetch common kernel at the exact stock commit
         run: |
-          URL=https://android.googlesource.com/kernel/common
-          FULL=$(curl -fsSL "$URL/+/$STOCK_SHA?format=JSON" | tail -n +2 \
-            | python3 -c 'import json,sys; print(json.load(sys.stdin)["commit"])') \
-            || { echo "::error::Commit $STOCK_SHA not found on AOSP kernel/common"; exit 1; }
-          echo "Full SHA: $FULL"
           git init -q kernel && cd kernel
-          git remote add origin "$URL"
-          if ! git fetch --depth=1 origin "$FULL"; then
-            echo "Fetch by SHA refused, fetching all branches and tags (treeless)..."
-            git fetch --filter=tree:0 origin '+refs/heads/*:refs/remotes/origin/*' '+refs/tags/*:refs/tags/*'
+          git remote add origin https://android.googlesource.com/kernel/common
+          echo "Fetching all branches and tags (treeless) to look for $STOCK_SHA..."
+          git fetch -q --filter=tree:0 origin '+refs/heads/*:refs/remotes/origin/*' '+refs/tags/*:refs/tags/*'
+          if FULL=$(git rev-parse -q --verify "${STOCK_SHA}^{commit}"); then
+            echo "Found exact stock commit: $FULL"
+            echo "SOURCE_NOTE=exact stock commit" >> $GITHUB_ENV
+          else
+            echo "::warning::Stock commit $STOCK_SHA is not public on AOSP. Falling back to $FALLBACK_REF (same KMI)."
+            FULL=$(git rev-parse "origin/$FALLBACK_REF")
+            echo "SOURCE_NOTE=fallback to $FALLBACK_REF (stock commit not public)" >> $GITHUB_ENV
           fi
           git checkout -q "$FULL"
           echo "KERNEL_FULL_SHA=$FULL" >> $GITHUB_ENV
