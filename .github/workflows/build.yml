@@ -188,7 +188,7 @@ jobs:
           elif ! gh release download "$TAG" -R $REPO -p '*.apk' -D apk; then
             echo "::warning::Release $TAG has no APK, skipping"
           fi
-          echo "BAKASU_APK_TAG=${TAG:-none}" >> $GITHUB_ENVD
+          echo "BAKASU_APK_TAG=${TAG:-none}" >> $GITHUB_ENV
 
       - name: Publish release
         run: |
