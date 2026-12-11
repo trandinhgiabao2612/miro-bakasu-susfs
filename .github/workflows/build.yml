@@ -226,12 +226,13 @@ jobs:
           | BakaSU | \`${BAKASU_SHA}\` (ref \`${BAKASU_REF}\`) |
           | SUSFS | \`${SUSFS_SHA}\` (branch \`${SUSFS_BRANCH}\`) |
 
-          Get the BakaSU manager from the official BakaSU project, matching the BakaSU revision above.
+          ### Files
+          - \`bakasu-susfs-boot.img\`: flash with fastboot. **Only for miro on exactly the HyperOS version above.**
+          - \`bakasu-susfs-AnyKernel3.zip\`: flash with recovery or a kernel flasher app. Works on any miro ROM with KMI \`android15-8\`.
 
-          - \`bakasu-susfs-boot.img\`: flash with fastboot. Must match the exact HyperOS version above.
-          - \`bakasu-susfs-AnyKernel3.zip\`: flash with recovery or a kernel flasher app. Works on any miro ROM with the same GKI KMI (android15-8).
+          Get the BakaSU manager from the [official BakaSU project](https://github.com/Baka-SU/BakaSU), matching the BakaSU revision above.
 
-          Only flash on miro running **exactly** the HyperOS version above.
+          ⚠️ AOSP / custom ROMs are not tested yet. Keep a backup of your current \`boot.img\` before flashing. See the README for full instructions.
           EOF2
           gh release create "$OUT" -R "$GITHUB_REPOSITORY" \
             work/bakasu-susfs-boot.img work/bakasu-susfs-AnyKernel3.zip \
