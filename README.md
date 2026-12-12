@@ -2,7 +2,7 @@
 
 Pre-built kernel images with **BakaSU** (kernel-based root) and **SUSFS** (root hiding) for the **Redmi K80 Pro / POCO F7 Ultra**.
 
-Every build is made automatically by GitHub Actions from the Android GKI kernel source and published in two formats: a ready-to-flash `boot.img` and an **AnyKernel3** zip.
+Every build is made automatically by GitHub Actions from the Android GKI kernel source and published in three formats: a ready-to-flash `boot.img`, a recovery-flashable zip of that same image, and a kernel-only **AnyKernel3** zip.
 
 > ⚠️ **Use at your own risk.** Flashing a modified kernel can cause bootloops. Always keep a backup of your current `boot.img` so you can restore it. I'm not responsible for bricked devices.
 
@@ -28,6 +28,7 @@ Both phones are the same hardware with the same codename. They only differ in RO
 | Setup | Status |
 |---|---|
 | Stock HyperOS + `boot.img` (fastboot) | 🧪 Not tested yet |
+| Stock HyperOS + `boot-recovery.zip` | 🧪 Not tested yet |
 | Stock HyperOS + AnyKernel3 zip | 🧪 Not tested yet |
 | AOSP / custom ROMs | 🧪 Not tested yet |
 
@@ -48,16 +49,18 @@ If you test any of these, please open an issue with your device, ROM and result.
 
 Go to [Releases](../../releases). Each `bakasu-<HyperOS version>-<date>` release contains:
 
-| File | What it's for |
-|---|---|
-| `bakasu-susfs-boot.img` | Flash with **fastboot**. For first-time root. **Must match your exact HyperOS version.** |
-| `bakasu-susfs-AnyKernel3.zip` | Flash with **recovery** or a **kernel flasher app**. Works on any miro ROM with the same KMI. |
+| File | Flash with | Version restriction |
+|---|---|---|
+| `bakasu-susfs-boot.img` | **fastboot** | **Exact HyperOS version** |
+| `bakasu-susfs-boot-recovery.zip` | **recovery** (the same `boot.img`, packed as a zip) | **Exact HyperOS version** |
+| `bakasu-susfs-AnyKernel3.zip` | **recovery** or a **kernel flasher app** (kernel only) | None, any miro ROM with the same KMI |
 
 **Manager app:** not included. Get the BakaSU manager from the [official BakaSU project](https://github.com/Baka-SU/BakaSU), choosing a version that matches the BakaSU revision listed in the release notes.
 
 > ❗ **Which file should I use?**
-> - Not rooted yet, no custom recovery → `boot.img` via fastboot
-> - Already rooted → AnyKernel3 zip via a kernel flasher app
+> - Not rooted yet, have a PC → `boot.img` via fastboot
+> - Not rooted yet, have a recovery, no PC → `boot-recovery.zip`
+> - Already rooted, or using another ROM version → AnyKernel3 zip
 > - Flashing a custom ROM in recovery → AnyKernel3 zip right after the ROM
 
 ---
@@ -65,7 +68,7 @@ Go to [Releases](../../releases). Each `bakasu-<HyperOS version>-<date>` release
 ## ✅ Requirements
 
 - An **unlocked bootloader** (Xiaomi's official unlock process)
-- A PC with [Android Platform Tools](https://developer.android.com/tools/releases/platform-tools), for the `boot.img` method
+- A PC with [Android Platform Tools](https://developer.android.com/tools/releases/platform-tools), for the fastboot method
 - A **backup of your current `boot.img`** (from your ROM's fastboot package or recovery)
 - Battery above 50%
 
@@ -97,7 +100,21 @@ Use this for your first root on stock HyperOS.
 
 ---
 
-## 🔧 Method 2: AnyKernel3 zip
+## 🔧 Method 2: `boot-recovery.zip` (recovery)
+
+The same image as Method 1, packed so a recovery can flash it. It replaces your `boot` partition entirely, so it **must match your exact HyperOS version**.
+
+1. Reboot to recovery
+2. Flash the zip, or sideload it:
+   ```
+   adb sideload bakasu-susfs-boot-recovery.zip
+   ```
+   If the recovery says *"Signature verification failed"*, choose *Yes / Install anyway*.
+3. Reboot to system
+
+---
+
+## 🔧 Method 3: AnyKernel3 zip
 
 The zip contains only the kernel. It patches the `boot.img` that is **already on your phone**, so it isn't tied to one ROM version.
 
@@ -120,7 +137,7 @@ miro is an A/B device. A ROM flashed in recovery goes to the **inactive** slot. 
 
 1. Flash the ROM
 2. **Reboot to recovery** (this switches to the new slot)
-3. Flash the AnyKernel3 zip
+3. Flash the AnyKernel3 zip (or `boot-recovery.zip` if the ROM matches the exact version)
 4. Reboot to system
 
 > AOSP / custom ROMs are **not tested yet**. They should work if the ROM uses a GKI kernel with KMI `android15-8`, which is the case for ROMs built on stock miro vendor.
@@ -143,7 +160,7 @@ Flashing `boot` does not touch your data.
 ## 🔄 After an OTA update
 
 An OTA replaces the kernel with stock, so you lose root. Then either:
-- Flash the `boot.img` built for the new HyperOS version (wait for a new release, or build it yourself), or
+- Flash the `boot.img` or `boot-recovery.zip` built for the new HyperOS version (wait for a new release, or build it yourself), or
 - Use a custom recovery and flash the AnyKernel3 zip
 
 ---
@@ -156,9 +173,10 @@ All builds run in [`.github/workflows/build.yml`](.github/workflows/build.yml).
 2. Reads the stock kernel version and source commit from that image
 3. Fetches the [Android common kernel](https://android.googlesource.com/kernel/common) at that exact commit. If Google hasn't published it yet, it falls back to the latest `android15-6.6` branch (same KMI). Each release notes which one was used.
 4. Integrates BakaSU and applies the SUSFS kernel patches
-5. Builds the kernel with the AOSP Clang version required by the source
-6. Packs the kernel into the stock `boot.img` (with `magiskboot`) and into an AnyKernel3 zip
-7. Publishes a release with both files
+5. Builds the kernel with the AOSP Clang version required by the source (with ccache)
+6. Packs the kernel into the stock `boot.img` (with `magiskboot`)
+7. Packages the AnyKernel3 zip (kernel only) and the `boot-recovery.zip` (full image)
+8. Publishes a release with all three files
 
 ### Build it yourself (fork owners)
 1. Fork this repo and enable Actions
@@ -175,7 +193,7 @@ To rebuild an existing version (for example after a BakaSU or SUSFS update), go 
 - [tiann/KernelSU](https://github.com/tiann/KernelSU): the original kernel-based root solution
 - [Baka-SU/BakaSU](https://github.com/Baka-SU/BakaSU): the KernelSU fork used here, with built-in SUSFS support
 - [simonpunk/susfs4ksu](https://gitlab.com/simonpunk/susfs4ksu): SUSFS
-- [osm0sis/AnyKernel3](https://github.com/osm0sis/AnyKernel3): the flashable kernel zip template
+- [osm0sis/AnyKernel3](https://github.com/osm0sis/AnyKernel3): the flashable zip template (used for both zips)
 - [topjohnwu/Magisk](https://github.com/topjohnwu/Magisk): `magiskboot`, used to unpack and repack the boot image
 - [Android Open Source Project](https://android.googlesource.com/kernel/common): GKI kernel source and Clang toolchain
 
