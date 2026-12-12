@@ -274,3 +274,33 @@ jobs:
             work/bakasu-susfs-boot-recovery.zip \
             work/bakasu-susfs-AnyKernel3.zip \
             -t "$OUT" -F notes.md
+
+      - name: Notify Telegram Channel
+        if: success()
+        env:
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          REPO: ${{ github.repository }}
+        run: |
+          if [ -z "$TELEGRAM_TOKEN" ] || [ -z "$TELEGRAM_CHAT_ID" ]; then
+            echo "No Telegram secrets, skipping"; exit 0
+          fi
+          RELEASE_URL=$(curl -s "https://api.github.com/repos/${REPO}/releases/latest" | jq -r '.html_url')
+
+          TEXT="<b>🔥 New kernel build for miro</b>
+
+          <b>Stock:</b> <code>${STOCK_TAG}</code>
+          <b>Kernel:</b> <code>${STOCK_VER}</code>
+          <b>Source:</b> ${SOURCE_NOTE}
+          <b>BakaSU:</b> <code>${BAKASU_SHA:0:7}</code>
+          <b>SUSFS:</b> <code>${SUSFS_SHA:0:7}</code>
+
+          Manager app: use the pinned post or the official BakaSU project."
+
+          RESP=$(curl -s -X POST "https://api.telegram.org/bot${TELEGRAM_TOKEN}/sendMessage" \
+            --data-urlencode "chat_id=${TELEGRAM_CHAT_ID}" \
+            --data-urlencode "parse_mode=HTML" \
+            --data-urlencode "disable_web_page_preview=true" \
+            --data-urlencode "text=${TEXT}" \
+            --data-urlencode "reply_markup={\"inline_keyboard\":[[{\"text\":\"⬇️ Download Release\",\"url\":\"${RELEASE_URL}\"}]]}")
+          echo "$RESP" | jq -e '.ok' > /dev/null || echo "::warning::Telegram error: $RESP"
