@@ -14,6 +14,7 @@ Every release contains two variants:
 Each variant is published in three formats: a ready-to-flash `boot.img`, a recovery-flashable zip of that same image, and a kernel-only **AnyKernel3** zip.
 
 > ⚠️ **Use at your own risk.** Flashing a modified kernel can cause bootloops. Always keep a backup of your current `boot.img` so you can restore it. I'm not responsible for bricked devices.
+> 🧪 **These builds are automated and not flash-tested yet.** A setup is only considered working once it's marked ✅ in the Status table below. If something goes wrong, please report it.
 
 📢 **Updates:** [Telegram channel](https://t.me/miro_kernel_builds). To report a bug or give feedback, tap **Leave a comment** under any release post.
 
