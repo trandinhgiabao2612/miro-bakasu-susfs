@@ -17,8 +17,8 @@ env:
   KERNEL_BRANCH: android15-6.6
   FALLBACK_REF: android15-6.6
   SUSFS_BRANCH: gki-android15-6.6
-  BAKASU_REF: main
-  KSUN_REF: next
+  BAKASU_REF: latest-release   # or a tag like v4.2.0-rc3, or main for bleeding edge
+  KSUN_REF: latest-release     # or a tag like v3.4.2, or dev for bleeding edge
   CLANG_REFS: "main master android15-release"
 
 jobs:
@@ -140,17 +140,40 @@ jobs:
         if: matrix.variant == 'bakasu'
         working-directory: kernel
         run: |
-          curl -LSs "https://raw.githubusercontent.com/Baka-SU/BakaSU/main/kernel/setup.sh" | bash -s "$BAKASU_REF"
+          REF="$BAKASU_REF"
+          if [ "$REF" = "latest-release" ]; then
+            # newest release, pre-releases included (BakaSU only publishes rc builds)
+            REF=$(gh release list -R Baka-SU/BakaSU --limit 1 --json tagName -q '.[0].tagName')
+          fi
+          [ -n "$REF" ] || { echo "::error::Could not resolve a BakaSU release tag"; exit 1; }
+          echo "Using BakaSU ref: $REF"
+          curl -LSs "https://raw.githubusercontent.com/Baka-SU/BakaSU/main/kernel/setup.sh" | bash -s "$REF"
           KSU_DIR=$(readlink -f drivers/kernelsu)
           echo "KSU_SHA=$(git -C "$KSU_DIR" rev-parse HEAD 2>/dev/null || echo unknown)" >> $GITHUB_ENV
+          echo "KSU_DESC=$(git -C "$KSU_DIR" describe --tags --always 2>/dev/null || echo unknown)" >> $GITHUB_ENV
+          echo "KSU_DESC=$REF" >> $GITHUB_ENV
 
       - name: Integrate KernelSU Next
         if: matrix.variant == 'ksun'
         working-directory: kernel
         run: |
-          curl -LSs "https://raw.githubusercontent.com/KernelSU-Next/KernelSU-Next/next/kernel/setup.sh" | bash -s "$KSUN_REF"
+          REF="$KSUN_REF"
+          if [ "$REF" = "latest-release" ]; then
+            REF=$(gh release list -R KernelSU-Next/KernelSU-Next --exclude-pre-releases --limit 1 --json tagName -q '.[0].tagName' || true)
+          fi
+          SETUP="https://raw.githubusercontent.com/KernelSU-Next/KernelSU-Next/dev/kernel/setup.sh"
+          if [ -n "$REF" ]; then
+            echo "Using KernelSU Next ref: $REF"
+            curl -LSs "$SETUP" | bash -s "$REF"
+          else
+            echo "::warning::No release tag found, using setup.sh default (latest tag)"
+            curl -LSs "$SETUP" | bash
+            REF="latest-tag"
+          fi
           KSU_DIR=$(readlink -f drivers/kernelsu)
           echo "KSU_SHA=$(git -C "$KSU_DIR" rev-parse HEAD 2>/dev/null || echo unknown)" >> $GITHUB_ENV
+          echo "KSU_DESC=$(git -C "$KSU_DIR" describe --tags --always 2>/dev/null || echo unknown)" >> $GITHUB_ENV
+          echo "KSU_DESC=$(git -C "$KSU_DIR" describe --tags --always 2>/dev/null || echo $REF)" >> $GITHUB_ENV
 
       - name: Patch SUSFS (BakaSU only, kernel side only)
         if: matrix.variant == 'bakasu'
@@ -293,9 +316,9 @@ jobs:
           KERNEL_FULL_SHA="$KERNEL_FULL_SHA"
           SOURCE_NOTE="$SOURCE_NOTE"
           KSU_SHA="$KSU_SHA"
+          KSU_DESC="$KSU_DESC"
           SUSFS_SHA="$SUSFS_SHA"
           EOF9
-          ls -lh out
 
       - name: Upload build outputs
         uses: actions/upload-artifact@v4
@@ -333,13 +356,13 @@ jobs:
             echo "| Android common kernel | [\`${KERNEL_FULL_SHA}\`](https://android.googlesource.com/kernel/common/+/${KERNEL_FULL_SHA}) |"
             echo "| Source | ${SOURCE_NOTE} |"
             echo
-            echo "| Variant | Root revision | SUSFS revision |"
-            echo "|---|---|---|"
+            echo "| Variant | Root version | Root commit | SUSFS revision |"
+            echo "|---|---|---|---|"
           } > notes.md
           for f in out/info-*.env; do
             ( . "$f"
               if [ -n "$SUSFS_SHA" ]; then S="\`${SUSFS_SHA:0:7}\`"; else S="none"; fi
-              echo "| ${LABEL} | \`${KSU_SHA:0:7}\` | ${S} |" >> notes.md )
+              echo "| ${LABEL} | \`${KSU_DESC}\` | \`${KSU_SHA:0:7}\` | ${S} |" >> notes.md )
           done
           {
             echo
@@ -349,7 +372,7 @@ jobs:
             echo "- \`<name>-boot-recovery.zip\`: the same boot.img as a recovery-flashable zip. **Exact HyperOS version only.**"
             echo "- \`<name>-AnyKernel3.zip\`: kernel only, flash with recovery or a kernel flasher app. Works on any miro ROM with KMI \`android15-8\`."
             echo
-            echo "Get the matching manager app from the official project of the variant you flash."
+            echo "Manager app: install the release of the **same version** shown in the *Root version* column, from the official project of the variant you flash."
             echo
             echo "⚠️ AOSP / custom ROMs are not tested yet. Keep a backup of your current \`boot.img\` before flashing. See the README for full instructions."
           } >> notes.md
@@ -358,28 +381,3 @@ jobs:
           echo "STOCK_TAG=$STOCK_TAG" >> $GITHUB_ENV
           echo "STOCK_VER=$STOCK_VER" >> $GITHUB_ENV
           echo "SOURCE_NOTE=$SOURCE_NOTE" >> $GITHUB_ENV
-
-      - name: Notify Telegram Channel
-        env:
-          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
-          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-        run: |
-          if [ -z "$TELEGRAM_TOKEN" ] || [ -z "$TELEGRAM_CHAT_ID" ]; then
-            echo "No Telegram secrets, skipping"; exit 0
-          fi
-          VARIANTS=$(for f in out/info-*.env; do ( . "$f"; echo "• ${LABEL}" ); done)
-          TEXT="<b>🔥 New kernel build for miro</b>
-
-          <b>Stock:</b> <code>${STOCK_TAG}</code>
-          <b>Kernel:</b> <code>${STOCK_VER}</code>
-          <b>Source:</b> ${SOURCE_NOTE}
-
-          <b>Variants:</b>
-          ${VARIANTS}"
-          RESP=$(curl -s -X POST "https://api.telegram.org/bot${TELEGRAM_TOKEN}/sendMessage" \
-            --data-urlencode "chat_id=${TELEGRAM_CHAT_ID}" \
-            --data-urlencode "parse_mode=HTML" \
-            --data-urlencode "disable_web_page_preview=true" \
-            --data-urlencode "text=${TEXT}" \
-            --data-urlencode "reply_markup={\"inline_keyboard\":[[{\"text\":\"⬇️ Download Release\",\"url\":\"${RELEASE_URL}\"}]]}")
-          echo "$RESP" | jq -e '.ok' > /dev/null || echo "::warning::Telegram error: $RESP"
