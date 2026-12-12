@@ -212,6 +212,40 @@ jobs:
           zip -r9 ../work/bakasu-susfs-AnyKernel3.zip * -x '*.md'
           ls -lh ../work/*.zip
 
+      - name: Package full boot.img recovery zip
+        run: |
+          git clone --depth=1 https://github.com/osm0sis/AnyKernel3 ak3full
+          cd ak3full
+          rm -rf .git .github README.md modules patch ramdisk
+          cp ../work/bakasu-susfs-boot.img boot.img
+          cat > anykernel.sh <<'EOF5'
+          ### AnyKernel3 script: flash a full boot.img
+          properties() { '
+          kernel.string=BakaSU + SUSFS full boot.img for miro (Redmi K80 Pro / POCO F7 Ultra)
+          do.devicecheck=1
+          do.modules=0
+          do.systemless=0
+          do.cleanup=1
+          do.cleanuponabort=0
+          device.name1=miro
+          supported.versions=
+          supported.patchlevels=
+          supported.vendorpatchlevels=
+          '; } # end properties
+
+          BLOCK=boot;
+          IS_SLOT_DEVICE=auto;
+          RAMDISK_COMPRESSION=auto;
+          PATCH_VBMETA_FLAG=auto;
+
+          . tools/ak3-core.sh;
+
+          # write the bundled boot.img straight to the boot partition (current slot)
+          flash_generic boot;
+          EOF5
+          zip -r9 ../work/bakasu-susfs-boot-recovery.zip * -x '*.md'
+          ls -lh ../work/*.zip
+
       - name: Publish release
         run: |
           OUT="bakasu-${STOCK_TAG#stock-}-$(date +%Y%m%d-%H%M)"
@@ -228,6 +262,7 @@ jobs:
 
           ### Files
           - \`bakasu-susfs-boot.img\`: flash with fastboot. **Only for miro on exactly the HyperOS version above.**
+          - \`bakasu-susfs-boot-recovery.zip\`: the same boot.img as above, packed as a recovery-flashable zip. **Only for miro on exactly the HyperOS version above.**
           - \`bakasu-susfs-AnyKernel3.zip\`: flash with recovery or a kernel flasher app. Works on any miro ROM with KMI \`android15-8\`.
 
           Get the BakaSU manager from the [official BakaSU project](https://github.com/Baka-SU/BakaSU), matching the BakaSU revision above.
@@ -235,5 +270,7 @@ jobs:
           ⚠️ AOSP / custom ROMs are not tested yet. Keep a backup of your current \`boot.img\` before flashing. See the README for full instructions.
           EOF2
           gh release create "$OUT" -R "$GITHUB_REPOSITORY" \
-            work/bakasu-susfs-boot.img work/bakasu-susfs-AnyKernel3.zip \
+            work/bakasu-susfs-boot.img \
+            work/bakasu-susfs-boot-recovery.zip \
+            work/bakasu-susfs-AnyKernel3.zip \
             -t "$OUT" -F notes.md
