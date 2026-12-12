@@ -16,6 +16,7 @@ Each variant is published in three formats: a ready-to-flash `boot.img`, a recov
 > ⚠️ **Use at your own risk.** Flashing a modified kernel can cause bootloops. Always keep a backup of your current `boot.img` so you can restore it. I'm not responsible for bricked devices.
 
 > 🧪 **Work in progress.** The maintainer doesn't own a miro device yet (flash testing is planned for around February 2027). Until a setup is marked ✅ in the Status table, nothing here has been tested on real hardware. Do not flash unless you're comfortable restoring your stock `boot.img` through fastboot.
+
 📢 **Updates:** [Telegram channel](https://t.me/miro_kernel_builds). To report a bug or give feedback, tap **Leave a comment** under any release post.
 
 ---
