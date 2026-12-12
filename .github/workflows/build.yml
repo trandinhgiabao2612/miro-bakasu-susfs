@@ -450,11 +450,12 @@ jobs:
           <b>Variants:</b>
           ${VARIANTS}
 
+          ⬇️ <a href=\"${RELEASE_URL}\">Download release</a>
+
           🧪 <b>Untested.</b> Not flash-tested yet, keep a backup of your boot.img. Found a problem? Tap <b>Leave a comment</b> and tell us your device, ROM and result."
           RESP=$(curl -s -X POST "https://api.telegram.org/bot${TELEGRAM_TOKEN}/sendMessage" \
             --data-urlencode "chat_id=${TELEGRAM_CHAT_ID}" \
             --data-urlencode "parse_mode=HTML" \
             --data-urlencode "disable_web_page_preview=true" \
-            --data-urlencode "text=${TEXT}" \
-            --data-urlencode "reply_markup={\"inline_keyboard\":[[{\"text\":\"⬇️ Download Release\",\"url\":\"${RELEASE_URL}\"}]]}")
+            --data-urlencode "text=${TEXT}")
           echo "$RESP" | jq -e '.ok' > /dev/null || echo "::warning::Telegram error: $RESP"
